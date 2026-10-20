@@ -1,0 +1,10 @@
+Package: sdclink
+Title: Interface to SDCLink for safe linkage in TREs
+Version: 0.0.0.9000
+Authors@R: 
+    person("Jonas", "Lieth", role = c("cre", "aut", "cph"))
+Description: What the package does (one paragraph).
+License: MIT + file LICENSE
+Config/roxygen2/version: 8.1.0
+Encoding: UTF-8
+Roxygen: list(markdown = TRUE)
