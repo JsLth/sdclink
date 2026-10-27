@@ -1,0 +1,10 @@
+Package: sdclink.server
+Title: Server side for the sdclink system
+Version: 0.1.0
+Authors@R: 
+    person("Jonas", "Lieth", , "jonas.lieth@gesis.org", role = c("aut", "cre", "cph"))
+Description: Serves an sdclink client.
+License: MIT
+Encoding: UTF-8
+Roxygen: list(markdown = TRUE)
+RoxygenNote: 7.3.3
