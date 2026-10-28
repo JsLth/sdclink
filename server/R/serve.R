@@ -21,24 +21,29 @@
 #   object_guid: none
 #   inheritance: none
 #   account: SY (Local System)
-SDDL <- "D:(A;;GRGW;;;S-1-5-32-545)(A;;GA;;;S-1-5-32-544)(A;;GA;;;SY)"
+default_security <- function() {
+  "D:(A;;GRGW;;;S-1-5-32-545)(A;;GA;;;S-1-5-32-544)(A;;GA;;;SY)"
+}
 
 fun_register <- new.env(parent = emptyenv())
 
-log_it <- logger(
-  threshold = INFO,
-  formatter = formatter_sprintf(),
-  layout = layout_logging,
-  appender = appender_stdout
-)
 
-link <- function() {
-
+ping <- function(...) {
+  TRUE
 }
 
 
-ping <- function() {
-  TRUE
+set_log_path <- function(path, tee = TRUE) {
+  if (tee) {
+    log_appender(appender_tee(path), namespace = "sdclink")
+  } else {
+    log_appender(appender_file(path), namespace = "sdclink")
+  }
+}
+
+
+sdc_log <- function(msg, ..., level = INFO) {
+  log_level(level, msg, ..., namespace = "sdclink")
 }
 
 
@@ -56,95 +61,100 @@ ping <- function() {
 #' @import winpipe
 #' @import logger
 serve <- function(pipe = "sdclink",
-                  sddl = SDDL,
-                  log_path = log_default(),
+                  sddl = default_security(),
+                  log_path = NULL,
                   max_len = 10485760L) {
-  log_info("")
+  if (!is.null(log_path)) {
+    set_log_path(log_path)
+  }
+  
+  on.exit(sdc_log("Shutting down server."))
+  sdc_log("Starting server.")
   
   repeat {
-    with_connection(
-      list(server = winpipe(
-        pipe,
-        server = TRUE,     # this is the server side
-        blocking = TRUE,   # wait for a user to connect
-        sddl = SDDL,       # specifies who can connect
-        max_instances = 1, # only one user can connect at a time
-        timeout = Inf      # wait forever if necessary
-      )),
-
-      {
-        # Wait until client has sent a request
-        while (np_peek(server) == 0) {
-          Sys.sleep(0.1)
-        }
-
-        # Read client's request
-        req <- jsonlite::read_json(server, simplifyVector = TRUE)
-
-        # If request is malformed, send error and skip
-        if (!req_is_valid(req, server)) {
-          next
-        }
-
-        fun <- get0(req$fun, envir = fun_register, mode = "function")
-        if (is.null(fun)) {
-          send_error(server, code = 6)
-          next
-        }
-
-        res <- tryCatch(
-          fun(req$data),
-          error = function(e) {
-            send_error(
-              server,
-              code = 7,
-              req$fun,
-              error = conditionMessage(e)
-            )
-          }
-        )
-
-        send_result(server, res)
-      }
+    skip <- tryCatch(
+      serve_once(pipe, sddl = sddl, max_len = max_len),
+      skip_loop = function(cond) TRUE
     )
+
+    if (skip) next
   }
 
   invisible(NULL)
 }
 
 
-sdclink_cache <- function() {
-  tools::R_user_dir("sdclink", "data")
+serve_once <- function(pipe, sddl, max_len) {
+  sdc_log("Waiting for client...")
+  with_connection(
+    list(server = winpipe(
+      pipe,
+      open = "r+b",
+      server = TRUE,     # this is the server side
+      blocking = TRUE,   # wait for a user to connect
+      sddl = sddl,       # specifies who can connect
+      max_instances = 1, # only one user can connect at a time
+      timeout = Inf      # wait forever if necessary
+    )),
+
+    {
+      # Identify user
+      token <- np_token_info(server)
+      log_client(token)
+
+      # Read client's request
+      req <- tryCatch(
+        read_payload(server),
+        error = function(e) {
+          send_error(server, code = 1, error = e)
+        }
+      )
+      sdc_log("Payload received.")
+
+      # If request is malformed, send error and skip
+      req_assert_valid(req, server)
+
+      if (is.data.frame(req$data)) {
+        rows <- nrow(req$data)
+        cols <- ncol(req$data)
+        sdc_log("Processing data with size %sx%s.", rows, cols)
+      }
+
+      fun <- get0(req$fun, envir = fun_register, mode = "function")
+      if (is.null(fun)) {
+        send_error(server, code = 6)
+      }
+
+      sdc_log("Performing function call to %s...", req$fun)
+      res <- tryCatch(
+        fun(req$data),
+        error = function(e) {
+          send_error(
+            server,
+            code = 7,
+            req$fun,
+            error = e
+          )
+        }
+      )
+
+      sdc_log("Request processed.")
+      send_result(server, res)
+    }
+  )
+
+  return(FALSE)
 }
 
 
-log_default <- function() {
-  file.path(sdclink_cache(), ".log")
-}
-
-
-req_is_valid <- function(req, server) {
+req_assert_valid <- function(req, server) {
   if (!"fun" %in% names(req)) {
     send_error(server, code = 2)
-    return(FALSE)
   }
 
   if (!"data" %in% names(req)) {
     send_error(server, code = 3)
-    return(FALSE)
   }
-
-  if (!"pid" %in% names(req$data)) {
-    send_error(server, code = 4)
-    return(FALSE)
-  }
-
-  if (length(names(req$data)) == 1) {
-    send_error(server, code = 5)
-    return(FALSE)
-  }
-
-  return(TRUE)
 }
 
 
@@ -159,6 +169,26 @@ with_connection <- function(con, code) {
 }
 
 
+log_client <- function(token) {
+  sdc_log("Client connected.")
+
+  if (!identical(token$user, token$sid)) {
+    sdc_log("  Name:      %s", token$user)
+  }
+
+  sdc_log("  SID:       %s", token$sid)
+  sdc_log("  Rights:    %s", ifelse(token$elevated, "elevated", "not elevated"))
+  sdc_log("  Integrity: %s", token$integrity)
+}
+
+
+read_payload <- function(con) {
+  len <- np_peek(con) # take only as much as is given
+  msg <- rawToChar(readBin(con, "raw", n = len))
+  jsonlite::fromJSON(msg)
+}
+
+
 send_result <- function(server, data) {
   resp <- list(
     type = "success",
@@ -166,19 +196,37 @@ send_result <- function(server, data) {
   )
 
   jsonlite::write_json(resp, server)
-  np_disconnect(server)
+  sdc_log("Sending result back.", level = SUCCESS)
 }
 
 
 send_error <- function(server, code, ..., error = NULL) {
+  msg <- errors[[as.character(code)]] %except% "Unknown error."
+  if (grepl("%s", msg, fixed = TRUE)) msg <- sprintf(msg, ...) 
   resp <- list(
     type = "error",
     code = code,
-    message = sprintf(errors[as.character(code)] %except% "Unknown error.", ...) 
+    message = msg
   )
+  
+  if (is.null(error)) {
+    sdc_log("User request declined.", level = ERROR)
+    sdc_log("  Error code:    %s", code, level = ERROR)
+    sdc_log("  Error message: %s", msg, level = ERROR)
+  } else {
+    sdc_log("User request declined.")
+    sdc_log("  Error code:    %s", code, level = ERROR)
+    sdc_log("  Error message: %s", conditionMessage(error), level = ERROR)
+  }
 
   jsonlite::write_json(resp, server)
-  np_disconnect(server)
+  skip()
+}
+
+
+skip <- function() {
+  cnd <- errorCondition("skip", class = "skip_loop")
+  stop(cnd)
 }
 
 
