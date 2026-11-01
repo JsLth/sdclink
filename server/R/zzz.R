@@ -1,4 +1,4 @@
 .onLoad <- function(libname, pkgname) {
-  assign("ping", ping, envir = fun_register)
+  register_method(ping, "ping")
   log_formatter(formatter_sprintf, namespace = "sdclink")
 }

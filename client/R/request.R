@@ -1,5 +1,5 @@
 sdc_is_alive <- function() {
-  sdc_request("ping", list())
+  tryCatch(sdc_request("ping", list()), error = function(e) FALSE)
 }
 
 
