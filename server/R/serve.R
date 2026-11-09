@@ -162,6 +162,7 @@ req_assert_valid <- function(req, server) {
 
 
 with_connection <- function(con, code) {
+  force(con)
   on.exit({
     for (connection in con) {
       close(connection)
