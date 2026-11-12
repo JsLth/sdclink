@@ -8,12 +8,7 @@ library(exactextractr)
 
 
 gem <- bkg_admin(level = "gem", scale = "5000", sn_l == "10")
-income <- request("https://prod-univ-paris-saclay.opens3r-tls.stockage.inrae.fr/10.57745/QRBINB/19355756670-17b8ffa74e57?response-content-disposition=attachment%3B%20filename%2A%3DUTF-8%27%27DEU_disp_inc_2015.tif&response-content-type=image%2Ftiff&X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Date=20261030T080104Z&X-Amz-SignedHeaders=host&X-Amz-Expires=14400&X-Amz-Credential=R3X5Q6G6KOZ7RCOJJ59K%2F20261030%2Fdataverse%2Fs3%2Faws4_request&X-Amz-Signature=422e798e4229f8d24c18bbe76087762f4018e850ea158e7965eaf624988b100d") |>
-  req_perform(path = "income.tiff") |>
-  _$body |>
-  as.character() |>
-  rast() |>
-  project("EPSG:3035")
+income <- project(rast("income.tif"), "EPSG:3035")
 population <- z22_data("population", as = "raster")
 sex <- z22_data("sex", year = 2011, res = "100m", as = "raster") |>
   resample(population)
@@ -97,14 +92,22 @@ anon_id <- function(n = 7) {
   paste(sam, collapse = "")
 }
 
-pid <- replicate(nrow(pts), anon_id())
+pid <- replicate(length(unique(pts$ags)), anon_id())
 pid <- sprintf("A%s", pid)
 lookup <- data.frame(
   pid = pid,
-  ags = pts$ags,
-  nuts = pts$nuts
-)
+  ags = unique(pts$ags)
+) |>
+  left_join(unique(pts[c("ags", "nuts")]), by = "ags")
 
-readr::write_csv(lookup, "lookup.csv")
-readr::write_csv(mutate(pts, ags = anon_ags, nuts = anon_nuts), "anon_data.csv")
-readr::write_csv(select(gem, ags, nuts, name = gen, income = income_mean), "example/context.csv")
+pts <- pts |>
+  left_join(unique(lookup[c("pid", "ags")]), by = "ags") |>
+  select(pid, everything(), -ags, -nuts)
+
+ctx <- gem |>
+  select(ags, nuts, name = gen, income = income_mean) |>
+  st_drop_geometry()
+
+readr::write_csv(lookup, "example/lookup.csv")
+readr::write_csv(pts, "example/anon_data.csv")
+readr::write_csv(ctx, "example/context.csv")

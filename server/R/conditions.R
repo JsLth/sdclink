@@ -1,4 +1,4 @@
-#' Non-confidential error
+#' Non-confidential conditions
 #' 
 #' @description
 #' Inside a server-side analysis function, signal a non-confidential
@@ -17,7 +17,28 @@
 #' try(stop("a normal error"))
 #' 
 #' tryCatch(safe_error("a safe error"), safe_error = function(e) conditionMessage(e))
-safe_error <- function(...) {
-  cnd <- errorCondition(..., class = "safe_error")
+safe_error <- function(msg, ..., code = 8) {
+  fun <- deparse(sys.call()[1])
+  cnd <- errorCondition(
+    msg,
+    extra = list(...),
+    fun = fun,
+    code = code,
+    class = "safe_error"
+  )
   stop(cnd)
+}
+
+
+#' @rdname safe_error
+#' @export
+warnings <- new.env(parent = emptyenv())
+safe_warning <- function(msg) {
+  wrn <- get0("cache", envir = warnings, mode = "list", ifnotfound = list())
+  assign("cache", append(wrn, msg), envir = warnings)
+}
+
+
+is_safe_error <- function(cond) {
+  inherits(cond, "safe_error")
 }

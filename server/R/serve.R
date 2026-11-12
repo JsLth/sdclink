@@ -1,55 +1,3 @@
-# D: - discretionary access control list (DACL)
-# (type;flags;rights;object_guid;inheritance;account)
-# 1st entry (users have read-write access):
-#   type: A (allow)
-#   flags: none
-#   rights: GRGW (Generic Read, Generic Write)
-#   object_guid: none
-#   inheritance: none
-#   account: S-1-5-32-545 (Users)
-# 2nd entry (admins have full access):
-#   type: A (allow)
-#   flags: none
-#   rights: GA (Generic All)
-#   object_guid: none
-#   inheritance: none
-#   account: S-1-5-32-544 (Administrators)
-# 3rd entry (system has full access):
-#   type: A (allow)
-#   flags: none
-#   rights: GA (Generic All)
-#   object_guid: none
-#   inheritance: none
-#   account: SY (Local System)
-default_security <- function() {
-  "D:(A;;GRGW;;;S-1-5-32-545)(A;;GA;;;S-1-5-32-544)(A;;GA;;;SY)"
-}
-
-fun_register <- new.env(parent = emptyenv())
-register_method <- function(fun, name) {
-  assign(name, fun, envir = fun_register)
-}
-
-
-ping <- function(...) {
-  TRUE
-}
-
-
-set_log_path <- function(path, tee = TRUE) {
-  if (tee) {
-    log_appender(appender_tee(path), namespace = "sdclink")
-  } else {
-    log_appender(appender_file(path), namespace = "sdclink")
-  }
-}
-
-
-sdc_log <- function(msg, ..., level = INFO) {
-  log_level(level, msg, ..., namespace = "sdclink")
-}
-
-
 #' Opens a named pipe, waits for a client and once a payload has been
 #' received, reads it and tries to serve it.
 #' 
@@ -76,7 +24,11 @@ serve <- function(pipe = "sdclink",
   
   repeat {
     skip <- tryCatch(
-      serve_once(pipe, sddl = sddl, max_len = max_len),
+      withCallingHandlers(
+        serve_once(pipe, sddl = sddl, max_len = max_len),
+        warning = function(cond) sdc_log(conditionMessage(cond)),
+        message = function(cond) sdc_log(conditionMessage(cond))
+      ),
       skip_loop = function(cond) TRUE
     )
 
@@ -105,6 +57,8 @@ serve_once <- function(pipe, sddl, max_len) {
       token <- np_token_info(server)
       log_client(token)
 
+      wait_for_message(server)
+
       # Read client's request
       req <- tryCatch(
         read_payload(server),
@@ -130,14 +84,24 @@ serve_once <- function(pipe, sddl, max_len) {
 
       sdc_log("Performing function call to %s...", req$fun)
       res <- tryCatch(
-        fun(req$data),
+        do.call(fun, req$data),
         error = function(e) {
-          send_error(
-            server,
-            code = 7,
-            req$fun,
-            error = e
-          )
+          if (is_safe_error(e)) {
+            send_error(
+              server,
+              code = e$code,
+              req$fun,
+              conditionMessage(e),
+              error = e
+            )
+          } else {
+            send_error(
+              server,
+              code = 7,
+              req$fun,
+              error = e
+            )
+          }
         }
       )
 
@@ -161,35 +125,19 @@ req_assert_valid <- function(req, server) {
 }
 
 
-with_connection <- function(con, code) {
-  force(con)
-  on.exit({
-    for (connection in con) {
-      close(connection)
-    }
-  })
-
-  eval(substitute(code), envir = con, enclos = parent.frame())
-}
-
-
-log_client <- function(token) {
-  sdc_log("Client connected.")
-
-  if (!identical(token$user, token$sid)) {
-    sdc_log("  Name:      %s", token$user)
+wait_for_message <- function(con) {
+  while (np_peek(con) == 0) {
+    Sys.sleep(0.05)
   }
-
-  sdc_log("  SID:       %s", token$sid)
-  sdc_log("  Rights:    %s", ifelse(token$elevated, "elevated", "not elevated"))
-  sdc_log("  Integrity: %s", token$integrity)
 }
 
 
 read_payload <- function(con) {
   len <- np_peek(con) # take only as much as is given
   msg <- rawToChar(readBin(con, "raw", n = len))
-  jsonlite::fromJSON(msg)
+  t <- try(jsonlite::fromJSON(msg))
+  if (inherits(t, "try-error")) browser()
+  t
 }
 
 
@@ -207,6 +155,7 @@ send_result <- function(server, data) {
 send_error <- function(server, code, ..., error = NULL) {
   msg <- errors[[as.character(code)]] %except% "Unknown error."
   if (grepl("%s", msg, fixed = TRUE)) msg <- sprintf(msg, ...) 
+
   resp <- list(
     type = "error",
     code = code,
@@ -241,10 +190,6 @@ errors <- list(
   `4` = "Malformed request. No identifier provided.",
   `5` = "Malformed request. No context data provided.",
   `6` = "Unknown method. The method you provided is not registered on the server.",
-  `7` = "Error in remote function `%s`. Please consult the logs."
+  `7` = "Error in remote function `%s`. Please consult the logs.", # unsafe error
+  `8` = "Error in remote function `%s`: %s" # safe error
 )
-
-
-"%except%" <- function(x, y) {
-  if (inherits(try(x, silent = TRUE), "try-error")) y else x
-}
