@@ -8,17 +8,18 @@
 #' @param user A user do allow.
 #' @returns A \code{\link[winpipe=sd_create]{security descriptor}}.
 #' @export
+#' @rdname security
 #' 
 #' @examples
 #' allow_only("S-1-5-32-544")
 allow_only <- function(user) {
-  winpipe::sd_create(
-    winpipe::ace(
+  sd_create(
+    ace(
       type = "disallow",
       rights = "generic all",
       account = "everyone"
     ),
-    winpipe::ace(
+    ace(
       type = "allow",
       rights = c("generic read", "generic write"),
       account = user
@@ -27,22 +28,47 @@ allow_only <- function(user) {
 }
 
 
+#' @rdname security
+#' @export
 default_security <- function() {
-  winpipe::sd_create(
-    winpipe::ace(
+  sd_create(
+    ace(
       type = "allow",
       rights = c("generic read", "generic write"),
       account = "S-1-5-32-545"
     ),
-    winpipe::ace(
+    ace(
       type = "allow",
       rights = "generic all",
       account = "S-1-5-32-544"
     ),
-    winpipe::ace(
+    ace(
       type = "allow",
       rights = "generic all",
       account = "local system"
+    )
+  )
+}
+
+
+#' @rdname security
+#' @export
+default_task_security <- function() {
+  sd_create(
+    ace(
+      type = "allow",
+      rights = "file all access",
+      account = "admins"
+    ),
+    ace(
+      type = "allow",
+      rights = "file all access",
+      account = "local system"
+    ),
+    ace(
+      type = "allow",
+      rights = c("file generic read", "file generic execute"),
+      account = "BU"
     )
   )
 }

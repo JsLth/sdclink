@@ -2,6 +2,7 @@ supported_types <- c("ags", "nuts")
 
 
 sdc_is_alive <- function() {
+  if (!np_exists("sdclink")) return(FALSE)
   tryCatch(sdc_request("ping", list()), error = function(e) FALSE)
 }
 

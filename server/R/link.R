@@ -1,8 +1,13 @@
 link <- function(survey, context) {
-  path <- "example/lookup.csv"
+  dims <- dim(context)
+  sdc_log("Received context data with %s rows and %s columns.", dims[1], dims[2])
+
+  path <- get_file("lookup")
   lookup <- read.csv(path)
-  
+
   id_type <- names(context)[1]
+  sdc_log(sprintf("Linking by %s.", id_type))
+
   pid <- survey[[1]]
   cid <- context[[1]]
   lookup <- lookup[c("pid", id_type)]

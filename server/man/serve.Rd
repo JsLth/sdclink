@@ -6,14 +6,17 @@
 received, reads it and tries to serve it.}
 \usage{
 serve(
+  files,
   pipe = "sdclink",
-  sddl = SDDL,
-  log_path = log_default(),
+  sddl = default_security(),
+  log_path = NULL,
   max_len = 10485760L
 )
 }
 \arguments{
-\item{pipe}{Name of a named pipe. Defaults to \verb{\\\\.\\pipe\\linkd}.}
+\item{files}{Character vector of files to use for serving a client.}
+
+\item{pipe}{Name of a named pipe. Defaults to \verb{\\\\.\\pipe\\sdclink}.}
 
 \item{sddl}{Windows Security Descriptor specifying who can access the pipe.
 Defaults to read-write for users and full access to admins.}

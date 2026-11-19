@@ -3,15 +3,18 @@
 #' 
 #' Once called, awaits requests until interrupted.
 #' 
+#' @param files Character vector of files to use for serving a client.
 #' @param pipe Name of a named pipe. Defaults to `\\.\pipe\sdclink`.
 #' @param sddl Windows Security Descriptor specifying who can access the pipe.
 #' Defaults to read-write for users and full access to admins.
 #' @param max_len Maximum length of the request. If the request is larger, it
 #' is rejected.
 #' @returns Nothing.
+#' @export
 #' @import winpipe
 #' @import logger
-serve <- function(pipe = "sdclink",
+serve <- function(files,
+                  pipe = "sdclink",
                   sddl = default_security(),
                   log_path = NULL,
                   max_len = 10485760L) {
@@ -19,6 +22,8 @@ serve <- function(pipe = "sdclink",
     set_log_path(log_path)
   }
   
+  register_files(files)
+
   on.exit(sdc_log("Shutting down server."))
   sdc_log("Starting server.")
   
