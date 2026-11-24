@@ -10,7 +10,9 @@ serve(
   pipe = "sdclink",
   sddl = default_security(),
   log_path = NULL,
-  max_len = 10485760L
+  max_len = 10485760L,
+  rate_limit = 60L,
+  rate_window = 60
 )
 }
 \arguments{
@@ -23,6 +25,10 @@ Defaults to read-write for users and full access to admins.}
 
 \item{max_len}{Maximum length of the request. If the request is larger, it
 is rejected.}
+
+\item{rate_limit}{Maximum requests allowed per client during \code{rate_window}.}
+
+\item{rate_window}{Length of the rate-limit window in seconds.}
 }
 \value{
 Nothing.

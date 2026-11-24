@@ -9,6 +9,8 @@
 #' Defaults to read-write for users and full access to admins.
 #' @param max_len Maximum length of the request. If the request is larger, it
 #' is rejected.
+#' @param rate_limit Maximum requests allowed per client during `rate_window`.
+#' @param rate_window Length of the rate-limit window in seconds.
 #' @returns Nothing.
 #' @export
 #' @import winpipe
@@ -17,22 +19,44 @@ serve <- function(files,
                   pipe = "sdclink",
                   sddl = default_security(),
                   log_path = NULL,
-                  max_len = 10485760L) {
+                  max_len = 10485760L,
+                  rate_limit = 10L,
+                  rate_window = 60) {
+    if (!is.numeric(rate_limit) || length(rate_limit) != 1L || is.na(rate_limit) ||
+      !is.finite(rate_limit) || rate_limit < 1 || rate_limit != floor(rate_limit)) {
+    stop("`rate_limit` must be a positive whole number.")
+  }
+  if (!is.numeric(rate_window) || length(rate_window) != 1L || is.na(rate_window) ||
+      !is.finite(rate_window) || rate_window <= 0) {
+    stop("`rate_window` must be a positive number of seconds.")
+  }
+
+  set_log_formatter()
   if (!is.null(log_path)) {
     set_log_path(log_path)
   }
   
   register_files(files)
 
-  on.exit(sdc_log("Shutting down server."))
-  sdc_log("Starting server.")
+  on.exit(sdc_log("Shutting down server.", tee = TRUE))
+  sdc_log("Starting server.", tee = TRUE)
+  log_params(files, pipe, sddl, log_path, max_len, rate_limit, rate_window, tee = TRUE)
   
+  # Ensure that no cat() or print() calls leak to stdout
+  withr::local_output_sink(nullfile())
+
   repeat {
     skip <- tryCatch(
       withCallingHandlers(
-        serve_once(pipe, sddl = sddl, max_len = max_len),
-        warning = function(cond) sdc_log(conditionMessage(cond)),
-        message = function(cond) sdc_log(conditionMessage(cond))
+        serve_once(
+          pipe,
+          sddl = sddl,
+          max_len = max_len,
+          rate_limit = rate_limit,
+          rate_window = rate_window
+        ),
+        warning = function(cond) catch_log(cond, "warning"),
+        message = function(cond) catch_log(cond, "message")
       ),
       skip_loop = function(cond) TRUE
     )
@@ -44,9 +68,9 @@ serve <- function(files,
 }
 
 
-serve_once <- function(pipe, sddl, max_len) {
-  sdc_log("Waiting for client...")
-  with_connection(
+serve_once <- function(pipe, sddl, max_len, rate_limit, rate_window) {
+  sdc_log("Waiting for client...", tee = TRUE)
+  withr::with_connection(
     list(server = winpipe(
       pipe,
       open = "r+b",
@@ -64,6 +88,10 @@ serve_once <- function(pipe, sddl, max_len) {
 
       wait_for_message(server)
 
+      if (np_peek(server) > max_len) {
+        send_error(server, code = 10)
+      }
+
       # Read client's request
       req <- tryCatch(
         read_payload(server),
@@ -76,10 +104,8 @@ serve_once <- function(pipe, sddl, max_len) {
       # If request is malformed, send error and skip
       req_assert_valid(req, server)
 
-      if (is.data.frame(req$data)) {
-        rows <- nrow(req$data)
-        cols <- ncol(req$data)
-        sdc_log("Processing data with size %sx%s.", rows, cols)
+      if (rate_limit_exceeded(token$sid, rate_limit, rate_window)) {
+        send_error(server, code = 9)
       }
 
       fun <- get0(req$fun, envir = fun_register, mode = "function")
@@ -196,5 +222,7 @@ errors <- list(
   `5` = "Malformed request. No context data provided.",
   `6` = "Unknown method. The method you provided is not registered on the server.",
   `7` = "Error in remote function `%s`. Please consult the logs.", # unsafe error
-  `8` = "Error in remote function `%s`: %s" # safe error
+  `8` = "Error in remote function `%s`: %s", # safe error
+  `9` = "Rate limit exceeded. Please wait before sending another request.",
+  `10` = "Payload too large. Please only send reasonably sized data!"
 )
