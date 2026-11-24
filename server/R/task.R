@@ -19,10 +19,11 @@
 #' child, which the scheduler cannot stop, so the `x64` binary is used directly.
 #' @param hidden If `TRUE`, the task runs non-interactively ("run whether user
 #' is logged on or not", without storing a password), so no console window
-#' opens.
-#' @param sddl Security descriptor of the task, controlling who may run it.
+#' opens. Defaults to `TRUE` if the user token is elevated, otherwise `FALSE`.
+#' @param task_sddl Security descriptor of the task, controlling who may run it.
 #' Defaults to full access for administrators and SYSTEM and read/execute for
 #' users.
+#' @inheritParams serve
 #'
 #' @returns `register_task()` returns `TRUE` invisibly. `task_exists()` returns
 #' a logical. `unregister_task()` returns `TRUE` invisibly if a task was
@@ -36,10 +37,12 @@ register_task <- function(files,
                           task = "sdclink-server",
                           trigger = c("none", "logon", "startup"),
                           rscript = default_rscript(),
-                          hidden = TRUE,
+                          hidden = is_admin(),
                           task_sddl = default_task_security()) {
   check_windows()
   trigger <- match.arg(trigger)
+  sddl <- format(sddl)
+  task_sddl <- format(task_sddl)
 
   if (is.null(names(files)) || any(names(files) == "")) {
     stop("`files` must be a named character vector.", call. = FALSE)
@@ -200,4 +203,9 @@ run_powershell <- function(lines) {
     )
   }
   invisible(out)
+}
+
+
+is_admin <- function() {
+  isTRUE(np_token_info()$elevated)
 }

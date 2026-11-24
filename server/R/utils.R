@@ -3,18 +3,6 @@
 }
 
 
-with_connection <- function(con, code) {
-  force(con)
-  on.exit({
-    for (connection in con) {
-      close(connection)
-    }
-  })
-
-  eval(substitute(code), envir = con, enclos = parent.frame())
-}
-
-
 shuffle_df <- function(df) {
   idx <- row.names(df)
   idx <- sample(idx, nrow(df))
