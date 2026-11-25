@@ -1,0 +1,8 @@
+# Defaults apply to every context column without its own entry.
+# digits: significant digits kept for numeric columns
+# min_n: categories with fewer rows are collapsed
+# other: categories below min_n are lumped to this category
+defaults:
+  digits: 3
+  min_n: 10
+  other: Andere

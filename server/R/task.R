@@ -11,6 +11,11 @@
 #' directory.
 #' @param log_path Path of the log file. Relative paths are resolved against
 #' `dir`.
+#' @param err_path Optional path of a file that receives the task's standard
+#' error, for debugging failures that happen before [serve()] can log, such as
+#' a missing package. Relative paths are resolved against `dir`. If set, the
+#' task runs Rscript through `cmd.exe` and appends to the file. Defaults to
+#' `NULL` (no redirection).
 #' @param task Name of the scheduled task.
 #' @param trigger When to start the task automatically: `"none"` (on demand
 #' only), `"logon"` or `"startup"`.
@@ -33,6 +38,7 @@ register_task <- function(files,
                           dir = getwd(),
                           sddl = default_security(),
                           log_path = "sdclink.log",
+                          err_path = "sdclink_error.log",
                           max_len = 10485760L,
                           task = "sdclink-server",
                           trigger = c("none", "logon", "startup"),
@@ -62,8 +68,15 @@ register_task <- function(files,
     basename(log_path)
   )
 
+  if (!is.null(err_path)) {
+    err_path <- file.path(
+      normalizePath(dirname(abs_path(err_path, dir)), winslash = "\\", mustWork = TRUE),
+      basename(err_path)
+    )
+  }
+
   # Paths end up inside quotes in an R call inside a command line
-  values <- c(files, names(files), log_path)
+  values <- c(files, names(files), log_path, err_path)
   if (any(grepl("['\"]", values))) {
     stop("File names and paths must not contain quotes.", call. = FALSE)
   }
@@ -75,20 +88,26 @@ register_task <- function(files,
     sddl,
     max_len
   )
-  arguments <- sprintf('-e "%s"', expr)
+  rscript <- normalizePath(rscript, mustWork = TRUE)
+  if (is.null(err_path)) {
+    exe <- rscript
+    arguments <- sprintf('-e "%s"', expr)
+  } else {
+    exe <- "cmd.exe"
+    arguments <- sprintf('/s /c ""%s" -e "%s" 2>> "%s""', rscript, expr, err_path)
+  }
 
-  # `-Trigger` rejects an empty value, so omit it for on-demand tasks
   trigger_line <- switch(
     trigger,
-    none    = "$trigger = @{}",
-    logon   = "$trigger = @{ Trigger = New-ScheduledTaskTrigger -AtLogOn }",
+    none = "$trigger = @{}",
+    logon = "$trigger = @{ Trigger = New-ScheduledTaskTrigger -AtLogOn }",
     startup = "$trigger = @{ Trigger = New-ScheduledTaskTrigger -AtStartup }"
   )
 
   run_powershell(c(
     sprintf(
       "$action = New-ScheduledTaskAction -Execute %s -Argument %s -WorkingDirectory %s",
-      ps_quote(normalizePath(rscript, mustWork = TRUE)),
+      ps_quote(exe),
       ps_quote(arguments),
       ps_quote(dir)
     ),

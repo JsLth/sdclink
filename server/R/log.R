@@ -5,7 +5,8 @@ set_log_path <- function(path, tee = FALSE) {
 
 
 set_log_formatter <- function() {
-  log_formatter(formatter_sprintf)
+  log_formatter(formatter_sprintf, namespace = "sdclink")
+  log_formatter(formatter_sprintf, namespace = "sdclink_tee")
 }
 
 
@@ -13,7 +14,13 @@ set_log_formatter <- function() {
 #' @description
 #' Logs a message using the `"sdclink"` namespace.
 #' 
-#' @param 
+#' @param msg A message to log.
+#' @param ... Arguments passed to `[sprintf()]`.
+#' @param level Log level. See `[logger::log_level()]`.
+#' @param tee Whether to show log message in log file and console
+#'   or in the console only. Defaults to log file only.
+#' @returns Nothing.
+#' @export
 sdc_log <- function(msg, ..., level = INFO, tee = FALSE) {
   ns <- "sdclink"
   if (tee) {
@@ -36,7 +43,7 @@ log_client <- function(token) {
 }
 
 
-log_params <- function(files, pipe, sddl, log_path, max_len, tee = TRUE) {
+log_params <- function(files, pipe, sddl, log_path, max_len, rate_limit, rate_window, tee = TRUE) {
   if (is.null(names(files)) || any(!nzchar(names(files)))) {
     stop("All files must be named.")
   }
@@ -47,11 +54,15 @@ log_params <- function(files, pipe, sddl, log_path, max_len, tee = TRUE) {
     sdc_log("    %s: %s", nm, files[[nm]])
   }
 
-  sddl <- winpipe::sd_build(sddl)
+  if (inherits(sddl, "winpipe_sd")) {
+    sddl <- winpipe::sd_build(sddl)
+  }
+
   sdc_log("  Serving \\\\.\\pipe\\%s", pipe, tee = TRUE)
   sdc_log("  Security descriptor: %s", sddl)
   sdc_log("  Log path: %s", log_path %||% "none")
-  sdc_log("  Maximum size: %s", max_len, tee = TRUE)
+  sdc_log("  Maximum size: %s MB", max_len / 1024 / 1024, tee = TRUE)
+  sdc_log("  Rate limit: %s requests / %s s", rate_limit, rate_window, tee = TRUE)
 }
 
 

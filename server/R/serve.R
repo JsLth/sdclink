@@ -22,7 +22,7 @@ serve <- function(files,
                   max_len = 10485760L,
                   rate_limit = 10L,
                   rate_window = 60) {
-    if (!is.numeric(rate_limit) || length(rate_limit) != 1L || is.na(rate_limit) ||
+  if (!is.numeric(rate_limit) || length(rate_limit) != 1L || is.na(rate_limit) ||
       !is.finite(rate_limit) || rate_limit < 1 || rate_limit != floor(rate_limit)) {
     stop("`rate_limit` must be a positive whole number.")
   }

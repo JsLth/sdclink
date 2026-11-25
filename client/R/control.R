@@ -32,6 +32,7 @@ sdclink_stop <- function(task = "sdclink-server", timeout = 30) {
   if (!np_exists("sdclink")) return(invisible(TRUE))
 
   run_schtasks(c("/end", "/tn", task), "stop")
+  kill_server()
 
   if (!wait_for(function() !np_exists("sdclink"), timeout)) {
     stop(
@@ -103,6 +104,21 @@ run_schtasks <- function(args, action) {
     )
   }
   invisible(out)
+}
+
+
+kill_server <- function() {
+  cmd <- paste0(
+    "Get-CimInstance Win32_Process -Filter \"Name = 'Rscript.exe'\" | ",
+    "Where-Object { $_.CommandLine -like '*sdclink.server::serve*' } | ",
+    "ForEach-Object { Stop-Process -Id $_.ProcessId -Force }"
+  )
+  suppressWarnings(system2(
+    "powershell",
+    c("-NoProfile", "-Command", shQuote(cmd)),
+    stdout = TRUE, stderr = TRUE
+  ))
+  invisible(NULL)
 }
 
 

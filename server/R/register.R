@@ -17,12 +17,10 @@ register_files <- function(files) {
 }
 
 
-get_file <- function(name) {
-  file <- get0(name, envir = file_register, ifnotfound = NULL)
+get_file <- function(name, default = NULL) {
+  file <- get0(name, envir = file_register, ifnotfound = default)
   if (is.null(file)) {
-    stop(
-      sprintf("File '%s' has not been registered.", name)
-    )
+    stop(sprintf("File '%s' has not been registered.", name))
   }
   file
 }
