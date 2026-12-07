@@ -1,3 +1,16 @@
+---
+output: github_document
+---
+
+<!-- README.md is generated from README.Rmd. Please edit that file -->
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>"
+)
+```
+
 # sdclink
 
 `sdclink` is a small server-client structure intended to be used as an accessible and low-maintenance (spatial) linking tool for secure remote access infrastructures of research data centers. It emerged out of the problem that (regional) identifiers in survey datasets can easily be copied or exfiltrated from virtual desktops and linked back to public or scientific use files.
