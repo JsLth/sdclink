@@ -17,6 +17,8 @@ only the shuffled and pruned linking result. `sdclink` is meant for
 situations where users need to work with (regional) identifiers but
 should not be able to view them directly.
 
+<img height="500" src="sdclink.png">
+
 ## Install
 
 `sdclink` consists of two R packages: one for the client side and one
@@ -117,12 +119,12 @@ print(head(context))
 linked <- sdc_link(survey, context, by = c("pid" = "ags"), type = "ags")
 print(head(linked))
 #>        pid di02a age sex mstat id01 income
-#> 1 AFKLiTCQ     2  34   2     5    1   2160
-#> 2 AFKLiTCQ    10  48   2     3    1   2160
-#> 3 AbSEVMZs    20  26   2     5    4   2280
-#> 4 AW7uaHvo    13  43   1     4    2   1660
-#> 5 AabHgXWU     1  48   2     5    1   2260
-#> 6 AnHJ6l6T    19  55   1     2    4   1980
+#> 1 AIaMzucs    18  45   2     2    4   2130
+#> 2 ANUkbARR    18  40   2     4    3   2300
+#> 3 AGVt0IZP     9  51   2     2    1   2200
+#> 4 AIaMzucs     8  47   2     2    1   2130
+#> 5 AOxa8FBL    16  42   2     3    3   2280
+#> 6 AGVt0IZP    11  47   1     2    1   2200
 ```
 
 ``` r

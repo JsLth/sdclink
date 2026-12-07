@@ -17,6 +17,7 @@ knitr::opts_chunk$set(
 
 As a solution, `sdclink` replaces all direct identifiers in the scientific use file with a single pseudonymous identifier. It performs all linking activities securely outside of the user's view and returns only the shuffled and pruned linking result. `sdclink` is meant for situations where users need to work with (regional) identifiers but should not be able to view them directly. 
 
+<img height="500" src="sdclink.png">
 
 ## Install
 
