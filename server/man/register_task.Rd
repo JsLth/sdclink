@@ -7,15 +7,13 @@
 \title{Register, check and remove the server's scheduled task}
 \usage{
 register_task(
-  files,
+  script,
   dir = getwd(),
-  sddl = default_security(),
-  log_path = "sdclink.log",
-  max_len = 10485760L,
+  stderr = "sdclink_error.log",
   task = "sdclink-server",
   trigger = c("none", "logon", "startup"),
   rscript = default_rscript(),
-  hidden = TRUE,
+  hidden = is_admin(),
   task_sddl = default_task_security()
 )
 
@@ -24,18 +22,15 @@ task_exists(task = "sdclink-server")
 unregister_task(task = "sdclink-server")
 }
 \arguments{
-\item{files}{Named character vector of files passed to \code{\link[=serve]{serve()}}, for
-example \code{c(lookup = "lookup.csv")}. Relative paths are resolved against \code{dir}.}
+\item{script}{Path to an R script to register.}
 
 \item{dir}{Working directory of the task. Defaults to the current working
 directory.}
 
-\item{sddl}{Security descriptor of the task, controlling who may run it.
-Defaults to full access for administrators and SYSTEM and read/execute for
-users.}
-
-\item{log_path}{Path of the log file. Relative paths are resolved against
-\code{dir}.}
+\item{stderr}{Optional path of a file that receives the task's standard
+error, for debugging failures that happen before the script can log, such as
+a missing package. Relative paths are resolved against \code{dir}. If set, the
+task runs Rscript through \code{cmd.exe} and appends to the file.}
 
 \item{task}{Name of the scheduled task.}
 
@@ -48,15 +43,20 @@ child, which the scheduler cannot stop, so the \code{x64} binary is used directl
 
 \item{hidden}{If \code{TRUE}, the task runs non-interactively ("run whether user
 is logged on or not", without storing a password), so no console window
-opens.}
+opens. Defaults to \code{TRUE} if the user token is elevated, otherwise \code{FALSE}.}
+
+\item{task_sddl}{Security descriptor of the task, controlling who may run it.
+Defaults to full access for administrators and SYSTEM and read/execute for
+users.}
 }
 \value{
-\code{register_task()} returns \code{TRUE} invisibly. \code{task_exists()} returns
+\code{register_task()} returns \code{TRUE} if a new task was registered or \code{FALSE}
+if an old task already exists that cannot be overwritten. \code{task_exists()} returns
 a logical. \code{unregister_task()} returns \code{TRUE} invisibly if a task was
 removed and \code{FALSE} if there was none.
 }
 \description{
-\code{register_task()} creates a Windows scheduled task that runs \code{\link[=serve]{serve()}} in a
+\code{register_task()} creates a Windows scheduled task that runs an R script file in a
 background \code{Rscript} process. By default the task has no trigger and is
 started on demand, for example by the client's \code{sdclink_start()}. It runs as
 the user calling \code{register_task()}.

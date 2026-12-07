@@ -8,6 +8,8 @@ License: MIT + file LICENSE
 Imports:
     winpipe,
     jsonlite
+Remotes:
+    jslth/winpipe
 Config/roxygen2/version: 8.1.0
 Encoding: UTF-8
 Roxygen: list(markdown = TRUE)

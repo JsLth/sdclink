@@ -105,7 +105,7 @@ pts <- pts |>
   select(pid, everything(), -ags, -nuts)
 
 ctx <- gem |>
-  select(ags, nuts, name = gen, income = income_mean) |>
+  select(ags, income = income_mean) |>
   st_drop_geometry()
 
 readr::write_csv(lookup, "example/lookup.csv")

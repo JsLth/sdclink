@@ -13,3 +13,6 @@ Imports:
     logger,
     winpipe,
     withr
+Remotes:
+    jslth/winpipe
+RoxygenNote: 7.3.3

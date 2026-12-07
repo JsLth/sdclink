@@ -11,7 +11,7 @@ serve(
   sddl = default_security(),
   log_path = NULL,
   max_len = 10485760L,
-  rate_limit = 60L,
+  rate_limit = 10L,
   rate_window = 60
 )
 }

@@ -32,7 +32,7 @@ sdclink_stop <- function(task = "sdclink-server", timeout = 30) {
   if (!np_exists("sdclink")) return(invisible(TRUE))
 
   run_schtasks(c("/end", "/tn", task), "stop")
-  kill_server()
+  kill_server(task)
 
   if (!wait_for(function() !np_exists("sdclink"), timeout)) {
     stop(
@@ -107,11 +107,18 @@ run_schtasks <- function(args, action) {
 }
 
 
-kill_server <- function() {
-  cmd <- paste0(
-    "Get-CimInstance Win32_Process -Filter \"Name = 'Rscript.exe'\" | ",
-    "Where-Object { $_.CommandLine -like '*sdclink.server::serve*' } | ",
-    "ForEach-Object { Stop-Process -Id $_.ProcessId -Force }"
+kill_server <- function(task) {
+  task <- gsub("'", "''", task, fixed = TRUE)
+  cmd <- sprintf(
+    paste0(
+      "$task = Get-ScheduledTask -TaskName '%s'; ",
+      "$script = [regex]::Match($task.Actions[0].Arguments, '(?i)\"([^\"]+\\.R)\"').Groups[1].Value; ",
+      "if ($script) { ",
+      "Get-CimInstance Win32_Process -Filter \"Name = 'Rscript.exe'\" | ",
+      "Where-Object { $_.CommandLine -and $_.CommandLine.IndexOf($script, [System.StringComparison]::OrdinalIgnoreCase) -ge 0 } | ",
+      "ForEach-Object { Stop-Process -Id $_.ProcessId -Force } }"
+    ),
+    task
   )
   suppressWarnings(system2(
     "powershell",

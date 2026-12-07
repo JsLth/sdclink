@@ -1,21 +1,17 @@
 #' Register, check and remove the server's scheduled task
 #'
-#' `register_task()` creates a Windows scheduled task that runs [serve()] in a
+#' `register_task()` creates a Windows scheduled task that runs an R script file in a
 #' background `Rscript` process. By default the task has no trigger and is
 #' started on demand, for example by the client's `sdclink_start()`. It runs as
 #' the user calling `register_task()`.
 #'
-#' @param files Named character vector of files passed to [serve()], for
-#' example `c(lookup = "lookup.csv")`. Relative paths are resolved against `dir`.
+#' @param script Path to an R script to register.
 #' @param dir Working directory of the task. Defaults to the current working
 #' directory.
-#' @param log_path Path of the log file. Relative paths are resolved against
-#' `dir`.
-#' @param err_path Optional path of a file that receives the task's standard
-#' error, for debugging failures that happen before [serve()] can log, such as
+#' @param stderr Optional path of a file that receives the task's standard
+#' error, for debugging failures that happen before the script can log, such as
 #' a missing package. Relative paths are resolved against `dir`. If set, the
-#' task runs Rscript through `cmd.exe` and appends to the file. Defaults to
-#' `NULL` (no redirection).
+#' task runs Rscript through `cmd.exe` and appends to the file.
 #' @param task Name of the scheduled task.
 #' @param trigger When to start the task automatically: `"none"` (on demand
 #' only), `"logon"` or `"startup"`.
@@ -28,73 +24,50 @@
 #' @param task_sddl Security descriptor of the task, controlling who may run it.
 #' Defaults to full access for administrators and SYSTEM and read/execute for
 #' users.
-#' @inheritParams serve
 #'
-#' @returns `register_task()` returns `TRUE` invisibly. `task_exists()` returns
+#' @returns `register_task()` returns `TRUE` if a new task was registered or `FALSE`
+#' if an old task already exists that cannot be overwritten. `task_exists()` returns
 #' a logical. `unregister_task()` returns `TRUE` invisibly if a task was
 #' removed and `FALSE` if there was none.
 #' @export
-register_task <- function(files,
+register_task <- function(script,
                           dir = getwd(),
-                          sddl = default_security(),
-                          log_path = "sdclink.log",
-                          err_path = "sdclink_error.log",
-                          max_len = 10485760L,
+                          stderr = "sdclink_error.log",
                           task = "sdclink-server",
                           trigger = c("none", "logon", "startup"),
                           rscript = default_rscript(),
                           hidden = is_admin(),
                           task_sddl = default_task_security()) {
-  check_windows()
+  if (task_exists(task)) {
+    warning(
+      sprintf("Task %s already exists. Unregister it first, then try again.", dQuote(task, q = FALSE)),
+      call. = FALSE
+    )
+    return(invisible(FALSE))
+  }
+  
   trigger <- match.arg(trigger)
-  sddl <- format(sddl)
   task_sddl <- format(task_sddl)
 
-  if (is.null(names(files)) || any(names(files) == "")) {
-    stop("`files` must be a named character vector.", call. = FALSE)
-  }
   if (!file.exists(rscript)) {
     stop("Rscript not found at '", rscript, "'.", call. = FALSE)
   }
   dir <- normalizePath(dir, winslash = "/", mustWork = TRUE)
+  script <- normalizePath(abs_path(script, dir), winslash = "/", mustWork = TRUE)
 
-  files <- vapply(
-    files,
-    function(f) normalizePath(abs_path(f, dir), winslash = "/", mustWork = TRUE),
-    character(1)
-  )
-  log_path <- file.path(
-    normalizePath(dirname(abs_path(log_path, dir)), winslash = "/", mustWork = TRUE),
-    basename(log_path)
-  )
-
-  if (!is.null(err_path)) {
-    err_path <- file.path(
-      normalizePath(dirname(abs_path(err_path, dir)), winslash = "\\", mustWork = TRUE),
-      basename(err_path)
+  if (!is.null(stderr)) {
+    stderr <- file.path(
+      normalizePath(dirname(abs_path(stderr, dir)), winslash = "/", mustWork = TRUE),
+      basename(stderr)
     )
   }
 
-  # Paths end up inside quotes in an R call inside a command line
-  values <- c(files, names(files), log_path, err_path)
-  if (any(grepl("['\"]", values))) {
-    stop("File names and paths must not contain quotes.", call. = FALSE)
-  }
-
-  expr <- sprintf(
-    "sdclink.server::serve(c(%s), log_path = '%s', sddl = '%s', max_len = %s)",
-    paste(sprintf("%s = '%s'", names(files), files), collapse = ", "),
-    log_path,
-    sddl,
-    max_len
-  )
-  rscript <- normalizePath(rscript, mustWork = TRUE)
-  if (is.null(err_path)) {
+  if (is.null(stderr)) {
     exe <- rscript
-    arguments <- sprintf('-e "%s"', expr)
+    arguments <- shQuote(script)
   } else {
     exe <- "cmd.exe"
-    arguments <- sprintf('/s /c ""%s" -e "%s" 2>> "%s""', rscript, expr, err_path)
+    arguments <- sprintf('/s /c ""%s" "%s" 2>> "%s""', rscript, script, stderr)
   }
 
   trigger_line <- switch(
@@ -144,7 +117,6 @@ register_task <- function(files,
 #' @rdname register_task
 #' @export
 task_exists <- function(task = "sdclink-server") {
-  check_windows()
   status <- attr(
     suppressWarnings(system2("schtasks", c("/query", "/tn", task), stdout = TRUE, stderr = TRUE)),
     "status"
@@ -156,7 +128,6 @@ task_exists <- function(task = "sdclink-server") {
 #' @rdname register_task
 #' @export
 unregister_task <- function(task = "sdclink-server") {
-  check_windows()
   if (!task_exists(task)) return(invisible(FALSE))
 
   # Stop a running instance first
